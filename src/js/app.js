@@ -543,14 +543,14 @@ async function init(config = {}) {
     }
 
 
-    if (remoteConfig.registryName) {
-      const suffix = {
-        catalog: '',
-        registration: ' — Registration',
-        edit: ' — Edit Profile',
-      };
-      document.title = remoteConfig.registryName
-        + (suffix[config.view] || '');
+    // The catalogue keeps the title written in its HTML: it is worded for search,
+    // and search engines read the title after this script has run.
+    const suffix = {
+      registration: ' — Registration',
+      edit: ' — Edit Profile',
+    }[config.view];
+    if (remoteConfig.registryName && suffix) {
+      document.title = remoteConfig.registryName + suffix;
     }
   }
 
