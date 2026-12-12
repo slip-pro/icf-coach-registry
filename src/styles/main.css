@@ -776,6 +776,8 @@
   font-size: 14px;
   color: var(--icf-text-secondary);
   line-height: 1.6;
+  /* Keep the coach's paragraph breaks, as in the full profile */
+  white-space: pre-line;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
