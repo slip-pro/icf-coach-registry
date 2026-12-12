@@ -68,6 +68,7 @@ function world({ fienta = {}, project = {} } = {}) {
   sb.getSettings = () => ({ SENDER_NAME: "ICF Cyprus", REPLY_TO: "membership@icf.test" });
   sb.sheetFor_ = (tab) => (tab === "Submissions" ? { getDataRange: () => ({ getValues: () => submissions }) } : null);
   sb.formatDate_ = () => "2026-10-20";
+  sb.readRoster_ = () => [];
   return { sb, projects, coaches, matches, places, mails, fetches };
 }
 
@@ -146,6 +147,32 @@ const choose = (w, extra = {}) => w.sb.handleChooseCoach({
   eq("twice: no second row", [w.sb.handleJoinProject({ project: "wit", email: "dora@x.com" }).status, w.coaches.rows.length], ["pending", 5]);
   eq("accepted coach asking again sees accepted", w.sb.handleJoinProject({ project: "wit", email: "anna@x.com" }).status, "accepted");
   eq("not an approved registry coach", w.sb.handleJoinProject({ project: "wit", email: "eva@x.com" }).error, "not_in_registry");
+}
+
+// ---- a coach whose registry email differs from the ICF roster email
+{
+  const w = world();
+  w.sb.readRoster_ = () => [
+    { email: "dora.icf@x.com", name: "Dora", memberId: "", status: "" },
+    { email: "eva.icf@x.com", name: "Eva", memberId: "", status: "" },
+    { email: "anna.icf@x.com", name: "Someone Else", memberId: "", status: "" },
+  ];
+  const r = w.sb.handleJoinProject({ project: "wit", email: "Dora.ICF@x.com" });
+  eq("roster email of a registry coach: joins", r, { success: true, status: "pending" });
+  eq("…the row carries the registry email, so the card shows", w.coaches.rows[4].slice(0, 3), ["wit", "dora@x.com", "Dora"]);
+  eq("…letters: the lead, then the address the coach typed", w.mails.map((m) => m.to), ["lead@icf.test", "dora.icf@x.com"]);
+  eq("…again under either address: no second row",
+    [w.sb.handleJoinProject({ project: "wit", email: "dora@x.com" }).status, w.coaches.rows.length], ["pending", 5]);
+  eq("roster name of a pending registry coach: refused", w.sb.handleJoinProject({ project: "wit", email: "eva.icf@x.com" }).error, "not_in_registry");
+  eq("roster name not in the registry: refused", w.sb.handleJoinProject({ project: "wit", email: "anna.icf@x.com" }).error, "not_in_registry");
+}
+{
+  const w = world();
+  w.sb.readRoster_ = () => [{ email: "dee@icf.com", name: "Dee Other", memberId: "42", status: "" }];
+  const subs = [["Status", "Name", "Email", "Member ID"], ["approved", "Dora", "dora@x.com", 42]];
+  w.sb.sheetFor_ = (tab) => (tab === "Submissions" ? { getDataRange: () => ({ getValues: () => subs }) } : null);
+  w.sb.handleJoinProject({ project: "wit", email: "dee@icf.com" });
+  eq("Member ID links a roster email to a registry row", w.coaches.rows[4].slice(1, 3), ["dora@x.com", "Dora"]);
 }
 
 // ---- a coach says how many participants they can take

@@ -2973,7 +2973,15 @@ function publishProjectPlaces_() {
   return 'written ' + (table.length - 1);
 }
 
-/** An approved coach in the registry, by email; null otherwise. */
+/*
+   An approved coach in the registry, by email; null otherwise. The email
+   returned is always the registry one: Project coaches matches it to the card.
+
+   Some coaches registered with another address than the one ICF has, and type
+   the ICF one. Then the Members sheet speaks for them: that member's Member ID
+   in the Submissions "Member ID" column, else the same name on exactly one
+   approved registry row.
+*/
 function registryCoach_(email) {
   var sheet = sheetFor_('Submissions');
   if (!sheet) return null;
@@ -2982,13 +2990,30 @@ function registryCoach_(email) {
   var statusAt = columnIndex_(headers, ['Status']);
   var nameAt = columnIndex_(headers, ['Name']);
   var emailAt = columnIndex_(headers, ['Email', 'E-mail']);
+  var idAt = columnIndex_(headers, ['Member ID']);
+  var approved = [];
   for (var i = 1; i < values.length; i++) {
-    if (lower_(values[i][emailAt]) !== lower_(email)) continue;
     var status = statusAt === -1 ? '' : lower_(values[i][statusAt]);
     if (status && status !== 'approved') continue;
-    return { name: (values[i][nameAt] || '').toString().trim(), email: lower_(email) };
+    approved.push({
+      name: (values[i][nameAt] || '').toString().trim(),
+      email: lower_(values[i][emailAt]),
+      memberId: idAt === -1 ? '' : (values[i][idAt] || '').toString().trim().replace(/\.0+$/, ''),
+    });
   }
-  return null;
+  var pick = function (c) { return c ? { name: c.name, email: c.email } : null; };
+  var direct = approved.filter(function (c) { return c.email === lower_(email); })[0];
+  if (direct) return pick(direct);
+
+  var member = readRoster_().filter(function (r) { return r.email === lower_(email) && lower_(r.status) !== 'left'; })[0];
+  if (!member) return null;
+  if (member.memberId) {
+    var byId = approved.filter(function (c) { return c.memberId === member.memberId; })[0];
+    if (byId) return pick(byId);
+  }
+  var key = function (n) { return lower_(n).replace(/\s+/g, ' '); };
+  var byName = member.name ? approved.filter(function (c) { return key(c.name) === key(member.name); }) : [];
+  return byName.length === 1 ? pick(byName[0]) : null;
 }
 
 /** Where a project's letters go back to: its lead, else the chapter's reply-to. */
@@ -3008,6 +3033,8 @@ function handleJoinProject(data) {
   if (!email) return jsonResponse({ success: false, error: 'email_required' });
   var coach = registryCoach_(email);
   if (!coach) return jsonResponse({ success: false, error: 'not_in_registry' });
+  var typed = email;
+  email = coach.email;
   var places = Number(data.places);
   if (!(places >= 1 && places <= 5 && Math.floor(places) === places)) places = '';
 
@@ -3038,7 +3065,7 @@ function handleJoinProject(data) {
         : ' (Places: leave empty for ' + (project['Places per coach'] || 'the default') + ', or type a number).\n'),
   });
   sendMail_({
-    to: email,
+    to: typed,
     replyTo: leadEmail_(project),
     subject: 'You asked to join ' + project.Name + ' — ' + settings.SENDER_NAME,
     body: 'Hello ' + coach.name + ',\n\n'
